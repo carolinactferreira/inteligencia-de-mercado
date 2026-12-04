@@ -69,7 +69,7 @@ with st.sidebar:
     abas = sheets.abas_mensais(sh) if sh else sheets.MESES
     padrao = sheets.aba_do_mes()
     aba = st.selectbox("Aba de destino (mês)", abas, index=abas.index(padrao) if padrao in abas else 0)
-    estoque = st.multiselect("Status que contam como estoque", ESTOQUE_OPCOES, default=["disponivel"],
+    estoque = st.multiselect("Status que contam como estoque", ESTOQUE_OPCOES, default=["disponivel", "reservada"],
                              help="Reservada e em negociação ainda não são venda fechada: decida como sua empresa conta.")
     alta = st.checkbox("Alta precisão em PDF escaneado/denso", help="Divide cada página em faixas. Mais lento e mais caro.")
     faixas = st.slider("Faixas por página", 2, 5, 3, disabled=not alta)
@@ -105,8 +105,14 @@ if st.button("Extrair dados", type="primary", disabled=not (arquivos and api_key
                 st.error(f"{f.name}: {e}")
                 continue
             r["df"] = core.normalizar(r["df"], glos, conhecidos)
+            extra = []
+            if sh:
+                try:
+                    r["df"], extra = core.completar_pelo_historico(r["df"], sheets.padroes_empreendimentos(sh), glos)
+                except Exception as e:  # noqa: BLE001
+                    extra = [f"não consegui consultar o histórico da planilha ({str(e)[:80]})"]
             frames.append(r["df"])
-            avisos[f.name] = r["avisos"] + core.reconciliar(r["df"], r["totais"])
+            avisos[f.name] = r["avisos"] + extra + core.reconciliar(r["df"], r["totais"])
             stt.update(label=f"{f.name}: {len(r['df'])} linhas (modelo: {llm.model})", state="complete")
     if frames:
         st.session_state.df = pd.concat(frames, ignore_index=True)

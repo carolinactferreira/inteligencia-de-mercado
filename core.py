@@ -142,6 +142,46 @@ def categoria_vaga(carro, moto):
     return "sem vaga"
 
 
+def completar_pelo_historico(df, padroes, glos):
+    """Quando o documento não informa tipologia e/ou vaga, usa o que a planilha já tem para o empreendimento.
+
+    Só preenche se o histórico (mês mais recente em que o empreendimento aparece) tem UMA única
+    tipologia / UMA única vaga; havendo mais de uma, não adivinha (a revisão pergunta ao usuário).
+    padroes: {chave(empreendimento): {"tipologias": [...], "vagas": [...]}}.
+    Devolve (df, avisos).
+    """
+    gi = indexar(glos)
+    d = df.copy()
+    avisos = []
+    for emp, idx in d.groupby("empreendimento").groups.items():
+        p = padroes.get(chave(emp))
+        if not p:
+            continue
+        sub = d.loc[idx]
+        # --- tipologia: o documento não traz nada reconhecível
+        if len(p["tipologias"]) == 1:
+            def sem_tip(r):
+                comp = chave(r["tipologia_original"] or "").replace(" ", "")
+                return (tipologia_por_regra(r["tipologia_original"]) is None
+                        and comp not in gi["tipologia"]
+                        and chave_grupo(r["empreendimento"], r["tipologia_original"], r["area_m2"]) not in gi["grupo"])
+            m = sub.apply(sem_tip, axis=1)
+            if m.any():
+                d.loc[sub.index[m], "tipologia"] = p["tipologias"][0]
+                avisos.append(f"{emp}: o documento não informa a tipologia; usei '{p['tipologias'][0]}', "
+                              f"a única que a planilha tem para esse empreendimento ({int(m.sum())} unidades).")
+        # --- vaga: o documento não traz colunas de vaga
+        if len(p["vagas"]) == 1:
+            m = d.loc[idx, "vaga"] == NAO_INFORMADA
+            if m.any():
+                v = p["vagas"][0]
+                carro, moto = (1, 0) if v == "vaga carro" else (0, 1) if v == "vaga moto" else (0, 0)
+                d.loc[m[m].index, ["vaga_carro", "vaga_moto", "vaga"]] = [carro, moto, v]
+                avisos.append(f"{emp}: o documento não informa vagas; usei '{v}', a única que a planilha "
+                              f"tem para esse empreendimento ({int(m.sum())} unidades).")
+    return d, avisos
+
+
 # ---------------------------------------------------------------- normalização
 def normalizar(df, glos, conhecidos=()):
     """Aplica glossário + regras. Só mexe em empreendimento/tipologia/status/vaga/tipos numéricos."""

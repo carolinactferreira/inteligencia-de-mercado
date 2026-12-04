@@ -109,6 +109,24 @@ def cidade_incorporadora(sh):
     return out
 
 
+def padroes_empreendimentos(sh):
+    """{chave do empreendimento: {"tipologias": [...], "vagas": [...]}} no mês mais recente em que ele aparece."""
+    out = {}
+    for aba in sorted(abas_mensais(sh), key=MESES.index, reverse=True):  # recentes -> antigos
+        ja = {}
+        for _, (_, v) in _existentes(_ws(sh, aba)).items():
+            k = chave(v[2])
+            if k in out:
+                continue
+            d = ja.setdefault(k, {"tipologias": [], "vagas": []})
+            if str(v[7]).strip() and str(v[7]).strip() not in d["tipologias"]:
+                d["tipologias"].append(str(v[7]).strip())
+            if str(v[6]).strip() and str(v[6]).strip() not in d["vagas"]:
+                d["vagas"].append(str(v[6]).strip())
+        out.update(ja)
+    return out
+
+
 def lancadas_anteriores(sh, aba_destino):
     """Última 'unidades lançadas' conhecida de cada chave, olhando os meses anteriores ao destino."""
     abas = abas_mensais(sh)
