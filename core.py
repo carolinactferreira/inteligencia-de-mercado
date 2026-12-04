@@ -79,7 +79,8 @@ def indexar(glos):
 
 def chave_grupo(emp, tip_original, area):
     a = 0.0 if area is None or pd.isna(area) else float(area)
-    return f"{chave(emp)}|{chave(tip_original or '')}|{a:.2f}"
+    tip = "" if tip_original is None or (not isinstance(tip_original, str) and pd.isna(tip_original)) else tip_original
+    return f"{chave(emp)}|{chave(tip)}|{a:.2f}"
 
 
 # ------------------------------------------------------------------ tipologia
@@ -148,11 +149,12 @@ def completar_pelo_historico(df, padroes, glos):
     Só preenche se o histórico (mês mais recente em que o empreendimento aparece) tem UMA única
     tipologia / UMA única vaga; havendo mais de uma, não adivinha (a revisão pergunta ao usuário).
     padroes: {chave(empreendimento): {"tipologias": [...], "vagas": [...]}}.
-    Devolve (df, avisos).
+    A tipologia NÃO é gravada: vira uma sugestão (o usuário confirma na revisão). A vaga é preenchida direto.
+    Devolve (df, avisos, sugestoes) com sugestoes = {chave(empreendimento): tipologia}.
     """
     gi = indexar(glos)
     d = df.copy()
-    avisos = []
+    avisos, sugestoes = [], {}
     for emp, idx in d.groupby("empreendimento").groups.items():
         p = padroes.get(chave(emp))
         if not p:
@@ -167,9 +169,9 @@ def completar_pelo_historico(df, padroes, glos):
                         and chave_grupo(r["empreendimento"], r["tipologia_original"], r["area_m2"]) not in gi["grupo"])
             m = sub.apply(sem_tip, axis=1)
             if m.any():
-                d.loc[sub.index[m], "tipologia"] = p["tipologias"][0]
-                avisos.append(f"{emp}: o documento não informa a tipologia; usei '{p['tipologias'][0]}', "
-                              f"a única que a planilha tem para esse empreendimento ({int(m.sum())} unidades).")
+                sugestoes[chave(emp)] = p["tipologias"][0]
+                avisos.append(f"{emp}: o documento não informa a tipologia; sugeri '{p['tipologias'][0]}', "
+                              f"a única que a planilha tem para esse empreendimento. Confirme na revisão.")
         # --- vaga: o documento não traz colunas de vaga
         if len(p["vagas"]) == 1:
             m = d.loc[idx, "vaga"] == NAO_INFORMADA
@@ -179,7 +181,7 @@ def completar_pelo_historico(df, padroes, glos):
                 d.loc[m[m].index, ["vaga_carro", "vaga_moto", "vaga"]] = [carro, moto, v]
                 avisos.append(f"{emp}: o documento não informa vagas; usei '{v}', a única que a planilha "
                               f"tem para esse empreendimento ({int(m.sum())} unidades).")
-    return d, avisos
+    return d, avisos, sugestoes
 
 
 # ---------------------------------------------------------------- normalização

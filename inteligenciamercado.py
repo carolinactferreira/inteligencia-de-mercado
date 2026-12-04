@@ -92,7 +92,7 @@ for f in arquivos or []:
 
 if st.button("Extrair dados", type="primary", disabled=not (arquivos and api_key and ok_privacidade)):
     llm = extractor.criar_llm(provedor, api_key, modelo)
-    frames, avisos, totais = [], {}, {}
+    frames, avisos, totais, sugestoes = [], {}, {}, {}
     for f in arquivos:
         with st.status(f"Lendo {f.name}…", expanded=False) as stt:
             llm.avisar = lambda msg, nome=f.name, stt=stt: stt.update(label=f"{nome}: {msg}")
@@ -108,7 +108,8 @@ if st.button("Extrair dados", type="primary", disabled=not (arquivos and api_key
             extra = []
             if sh:
                 try:
-                    r["df"], extra = core.completar_pelo_historico(r["df"], sheets.padroes_empreendimentos(sh), glos)
+                    r["df"], extra, sug = core.completar_pelo_historico(r["df"], sheets.padroes_empreendimentos(sh), glos)
+                    sugestoes.update(sug)
                 except Exception as e:  # noqa: BLE001
                     extra = [f"não consegui consultar o histórico da planilha ({str(e)[:80]})"]
             frames.append(r["df"])
@@ -117,6 +118,7 @@ if st.button("Extrair dados", type="primary", disabled=not (arquivos and api_key
     if frames:
         st.session_state.df = pd.concat(frames, ignore_index=True)
         st.session_state.avisos = avisos
+        st.session_state.sugestoes = sugestoes
         st.session_state.arquivos = [f.name for f in arquivos]
         st.session_state.pop("agr", None)
 
@@ -139,9 +141,13 @@ if len(pend):
         escolhas = {}
         for i, g in grupos.iterrows():
             c1, c2 = st.columns([3, 2])
-            c1.write(f"**{g['empreendimento']}** — rótulo: _{g['tipologia_original'] or '(sem rótulo)'}_ — "
+            rot = "" if pd.isna(g["tipologia_original"]) else str(g["tipologia_original"])
+            c1.write(f"**{g['empreendimento']}** — rótulo: _{rot or '(sem rótulo)'}_ — "
                      f"{g['area_m2']} m² — {g['n']} unidades")
-            escolhas[i] = c2.selectbox("Tipologia", [""] + core.TIPOLOGIAS, key=f"pend_{i}", label_visibility="collapsed")
+            sug = st.session_state.get("sugestoes", {}).get(core.chave(g["empreendimento"]))
+            opcoes = [""] + core.TIPOLOGIAS
+            escolhas[i] = c2.selectbox("Tipologia", opcoes, index=opcoes.index(sug) if sug in opcoes else 0,
+                                       key=f"pend_{i}", label_visibility="collapsed")
         salvar = st.checkbox("Lembrar essas escolhas nos próximos meses (salva no glossário)", value=True)
         if st.form_submit_button("Aplicar"):
             novas = []
@@ -149,8 +155,9 @@ if len(pend):
                 t = escolhas[i]
                 if not t:
                     continue
+                rot = "" if pd.isna(g["tipologia_original"]) else str(g["tipologia_original"])
                 m = (df["empreendimento"] == g["empreendimento"]) & (df["tipologia"] == core.INDEFINIDA) & \
-                    (df["tipologia_original"].fillna("") == (g["tipologia_original"] or "")) & \
+                    (df["tipologia_original"].fillna("") == rot) & \
                     (df["area_m2"].fillna(-1) == (-1 if pd.isna(g["area_m2"]) else g["area_m2"]))
                 df.loc[m, "tipologia"] = t
                 k = core.chave_grupo(g["empreendimento"], g["tipologia_original"], g["area_m2"])
