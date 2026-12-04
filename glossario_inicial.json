@@ -5,7 +5,7 @@
     "R (ex.: 2QR)": "unidade adaptável PCD (conta como o mesmo nº de quartos)",
     "Aval. / Vlr. Aval.": "valor de avaliação",
     "Vlr. / Valor do Imóvel / Preço": "preço de venda (tabela)",
-    "Área interna / Privativa": "área da unidade em m² (não somar quintal/varanda)"
+    "Área total (planilha de destino)": "área interna/privativa + quintal + varanda"
   },
   "tipologia": {
     "2 Q R": "2 quartos",

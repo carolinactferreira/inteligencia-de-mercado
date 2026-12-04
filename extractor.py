@@ -21,6 +21,7 @@ Regras:
 1. Uma linha por unidade (apartamento/casa). Se a tabela já vier agregada (ex.: "2Q | 43,5 m² | R$ 300.000 | 12 unidades"), use uma linha por linha da tabela, com `quantidade` = nº de unidades.
 2. Copie `tipologia_original` exatamente como está no documento. Em `tipologia` use o enum. Abreviações: Q/Qto/Dorm/D = quarto(s); "S" depois de Q, ou "suíte" = suíte; "R" = unidade adaptável (PCD), não muda o nº de quartos. NÃO invente: se o documento não permite saber (ex.: "Planta Padrão - Sala..."), use "indefinida".
 3. Nunca estime números. Campo ausente = null. Valores em reais como número (1271315.52); áreas em m² como número (87.83). Não confunda código/versão da tabela, bônus, SmartPay ou nº de oportunidades com preço ou área.
+3b. ÁREA: a planilha de destino usa "Área total" = área interna/privativa + quintal + varanda. Preencha `area_m2` com a área interna/privativa (colunas "M²", "Área interna", "Privativa"), `area_quintal` com o quintal e `area_varanda` com a varanda (0 se a célula está vazia ou "0"; null se o documento não tem essa coluna). Se o documento já traz uma coluna "Área total", use-a em `area_m2` e deixe quintal e varanda null. NÃO faça a soma você mesmo: o sistema soma.
 4. `preco_venda` = preço de tabela/venda/imóvel. `preco_avaliacao` = valor de avaliação (Aval., Vlr. Aval.). Se só houver um preço, preencha preco_venda.
 5. `vaga_carro` / `vaga_moto` = nº de vagas da unidade. Se a tabela NÃO tem colunas de vaga: null e tabela_tem_colunas_de_vaga=false. Se tem as colunas e a célula está vazia ou "0": 0.
 6. `status`: disponivel (livre/estoque), vendida, reservada, em_negociacao, bloqueada. Se o documento só lista estoque e não tem status, use disponivel.
@@ -43,7 +44,8 @@ TOOL_UNIDADES = {
                     "empreendimento": {"type": "string"},
                     "bloco": _STR, "unidade": _STR, "tipologia_original": _STR,
                     "tipologia": {"type": "string", "enum": TIPOLOGIAS + [INDEFINIDA]},
-                    "area_m2": _NUM, "preco_venda": _NUM, "preco_avaliacao": _NUM,
+                    "area_m2": _NUM, "area_quintal": _NUM, "area_varanda": _NUM,
+                    "preco_venda": _NUM, "preco_avaliacao": _NUM,
                     "vaga_carro": _NUM, "vaga_moto": _NUM,
                     "status": {"type": "string", "enum": STATUS},
                     "quantidade": {"type": "integer"},
@@ -61,7 +63,7 @@ TOOL_UNIDADES = {
 }
 
 _COL = {"type": ["integer", "null"], "description": "posição da coluna (0 = primeira) ou null"}
-CAMPOS_COL = ["empreendimento", "bloco", "unidade", "tipologia", "area_m2", "preco_venda",
+CAMPOS_COL = ["empreendimento", "bloco", "unidade", "tipologia", "area_m2", "area_quintal", "area_varanda", "preco_venda",
               "preco_avaliacao", "vaga_carro", "vaga_moto", "vaga_texto", "status", "quantidade"]
 
 TOOL_MAPEAMENTO = {
@@ -314,12 +316,22 @@ def _texto(nome, dica, ctx=""):
             "Extraia todas as unidades.")
 
 
+def _area_total(interna, quintal=None, varanda=None):
+    """Área total = interna + quintal + varanda (quintal/varanda vazios contam como 0)."""
+    a = interna.map(parse_num)
+    for extra in (quintal, varanda):
+        if extra is not None:
+            a = a + extra.map(parse_num).fillna(0)
+    return a
+
+
 def _df(res, arquivo, aba=None):
     d = pd.DataFrame(res.get("unidades", []))
     for c in COLUNAS:
         if c not in d.columns:
             d[c] = None
     d["arquivo"] = arquivo if aba is None else f"{arquivo} [{aba}]"
+    d["area_m2"] = _area_total(d["area_m2"], d.get("area_quintal"), d.get("area_varanda"))
     if not res.get("tabela_tem_colunas_de_vaga", False):
         d["vaga_carro"] = None
         d["vaga_moto"] = None
@@ -359,6 +371,8 @@ def _conferir_com_texto(d, texto, pagina):
     nums = {round(parse_num(t), 2) for t in re.findall(r"\d[\d.,]*\d|\d", texto)}
     nums.discard(float("nan"))
     ruins = 0
+    if d.empty or "area_m2" not in d or "preco_venda" not in d:
+        return []
     for a, p in zip(d["area_m2"], d["preco_venda"]):
         a, p = parse_num(a), parse_num(p)
         if (pd.notna(a) and round(a, 2) not in nums) or (pd.notna(p) and round(p, 2) not in nums):
@@ -401,7 +415,7 @@ def extrair_pdf(llm, nome, pdf_bytes, glos, dica="", alta_precisao=False, faixas
             res = llm.gerar(bl + [("text", _texto(nome, dica, ctx))], TOOL_UNIDADES, _system(glos))
             d = _df(res, nome)
             if camada:
-                avisos += _conferir_com_texto(d, txt_pag, i + 1)
+                avisos += _conferir_com_texto(pd.DataFrame(res.get("unidades", [])), txt_pag, i + 1)
             frames.append(d)
             avisos += res.get("avisos", [])
             totais.update(res.get("totais_declarados") or {})
@@ -473,8 +487,12 @@ def aplicar_mapeamento(raw, m, arquivo):
     tip = txt(col("tipologia"))
     out["tipologia_original"] = tip
     out["tipologia"] = via_mapa(tip, m.get("mapa_tipologia"))
-    for k, dest in [("area_m2", "area_m2"), ("preco_venda", "preco_venda"), ("preco_avaliacao", "preco_avaliacao")]:
+    for k, dest in [("preco_venda", "preco_venda"), ("preco_avaliacao", "preco_avaliacao")]:
         out[dest] = col(k).map(parse_num)
+    # Área total = interna + quintal + varanda (colunas ausentes contam como 0)
+    out["area_m2"] = _area_total(col("area_m2"),
+                                 col("area_quintal") if "area_quintal" in cols else None,
+                                 col("area_varanda") if "area_varanda" in cols else None)
     tem_vaga = any(k in cols for k in ("vaga_carro", "vaga_moto", "vaga_texto"))
     if tem_vaga:
         if "vaga_texto" in cols:
@@ -525,6 +543,9 @@ def extrair_excel(llm, nome, xlsx_bytes, glos, dica="", progresso=None):
                     "Mapeie cada aba com estoque. Nesta planilha, atenção: nomes de coluna podem enganar "
                     "(ex.: uma coluna 'Unidade' pode conter o NOME DO EMPREENDIMENTO e 'Apto' o número da unidade) — "
                     "decida pelo conteúdo dos valores, não só pelo cabeçalho. "
+                    "ÁREA: a planilha de destino usa área total = interna + quintal + varanda. Em colunas, area_m2 = área interna/privativa, "
+                    "area_quintal = área do quintal (se houver coluna) e area_varanda = área da varanda (se houver coluna); "
+                    "se existir uma coluna 'Área total', use-a em area_m2 e deixe quintal e varanda null. "
                     "Em mapa_tipologia e mapa_status inclua TODOS os valores distintos que aparecem.\n\n" + perfis)],
                   TOOL_MAPEAMENTO, _system(glos), max_tokens=16000)
     frames, avisos, totais = [], list(res.get("avisos", [])), {}
