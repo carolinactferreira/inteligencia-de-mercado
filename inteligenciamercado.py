@@ -208,8 +208,12 @@ if "agr" in st.session_state:
     if (agr["lancadas"].isna()).any():
         st.warning("Algumas linhas estão sem 'unidades lançadas'. Pode gravar assim: a coluna fica "
                    "intocada na planilha e você preenche direto lá.")
-    if ((agr["lancadas"] < agr["estoque"]).fillna(False)).any():
-        problemas.append("há linhas com estoque maior que lançadas")
+    excede = agr[(agr["lancadas"] < agr["estoque"]).fillna(False)]
+    if len(excede):
+        # aviso, não bloqueio: as "lançadas" são mantidas por você na planilha e podem estar defasadas
+        st.warning("Estoque maior que lançadas em: " + "; ".join(
+            f"{r.empreendimento} / {r.vaga} / {r.tipologia} (estoque {int(r.estoque)}, lançadas {int(r.lancadas)})"
+            for r in excede.itertuples()) + ". Confira o número de lançadas na planilha.")
     for p in problemas:
         st.error(p)
 
