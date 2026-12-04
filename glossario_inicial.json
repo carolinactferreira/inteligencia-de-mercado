@@ -1,0 +1,29 @@
+{
+  "termos": {
+    "Q / Qto / Dorm / D": "quarto(s) / dormitório(s)",
+    "S (após Q) / Suíte": "suíte",
+    "R (ex.: 2QR)": "unidade adaptável PCD (conta como o mesmo nº de quartos)",
+    "Aval. / Vlr. Aval.": "valor de avaliação",
+    "Vlr. / Valor do Imóvel / Preço": "preço de venda (tabela)",
+    "Área interna / Privativa": "área da unidade em m² (não somar quintal/varanda)"
+  },
+  "tipologia": {
+    "2 Q R": "2 quartos",
+    "3 Q R": "3 quartos"
+  },
+  "empreendimento": {},
+  "status": {
+    "disponivel": "disponivel",
+    "disponível": "disponivel",
+    "livre": "disponivel",
+    "estoque": "disponivel",
+    "vendida": "vendida",
+    "vendido": "vendida",
+    "reservada": "reservada",
+    "reservada sem proposta": "reservada",
+    "em negociacao": "em_negociacao",
+    "em negociação": "em_negociacao",
+    "bloqueada": "bloqueada"
+  },
+  "grupo": {}
+}

@@ -1,7 +1,11 @@
 streamlit
+google-genai
+anthropic
 pandas
 openpyxl
-pdfplumber
+xlrd
+pypdf
 pdf2image
-pytesseract
-pillow
+Pillow
+gspread
+google-auth
